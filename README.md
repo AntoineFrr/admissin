@@ -35,3 +35,9 @@ Le modèle disponible est descriptif et linéaire; il ne constitue pas une compa
 5. Comparer effectifs bruts, lignes finales, couverture et paires moyenne-rang; lancer `npm run build` et vérifier les vues et exports.
 
 Aucune fiche école, passerelle, statistique d’insertion, salaire ou mobilité internationale n’est incluse faute de sources officielles vérifiées dans cette livraison. Il faudra joindre les URL exactes, dates de consultation et années de référence avant publication de telles informations.
+
+## Outils d'analyse ajoutés
+
+`npm run audit:data` vérifie le schéma autorisé des enregistrements, les nombres par année et les paires moyenne–rang. Dans l'application, le panneau « Comparer les formes de la relation » expose MAE/RMSE hors pli pour cinq méthodes exploratoires (linéaire, quadratique, robuste Theil–Sen, isotone décroissante, LOESS), ainsi qu'un tableau local autour de +0,10 point. Lire `docs/implementation-status.md` avant tout usage décisionnel : cette validation n'est pas une validation prédictive exhaustive.
+
+Le registre documentaire partiel est dans `docs/sources.md` et disponible dans `public/sources.md`.

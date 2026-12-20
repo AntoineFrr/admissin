@@ -14,6 +14,7 @@ import {
   schoolStatistics,
 } from './lib/stats';
 import { formatInteger, formatNumber, formatPercent, formatSigned } from './lib/format';
+import { compareModels, marginalTable } from './lib/modelComparison';
 import './App.css';
 
 type Promotion = number | 'all';
@@ -77,6 +78,8 @@ function App() {
   const rankSectionAvailable = Boolean(selectedQuality?.hasRank);
   const model = useMemo(() => rankSectionAvailable ? regression(selectedRecords, includeApproximate) : regression([], includeApproximate), [rankSectionAvailable, selectedRecords, includeApproximate]);
   const residuals = useMemo(() => rankSectionAvailable ? residualItems(selectedRecords, includeApproximate) : [], [rankSectionAvailable, selectedRecords, includeApproximate]);
+  const modelComparison = useMemo(() => rankSectionAvailable ? compareModels(selectedRecords, includeApproximate) : [], [rankSectionAvailable, selectedRecords, includeApproximate]);
+  const marginalValues = useMemo(() => rankSectionAvailable ? marginalTable(selectedRecords, includeApproximate) : [], [rankSectionAvailable, selectedRecords, includeApproximate]);
   const schoolRanking = useMemo(() => rankSectionAvailable && school === 'all'
     ? compareSchoolRankings(selectedRecords, includeApproximate, minimumN)
     : [], [rankSectionAvailable, school, selectedRecords, includeApproximate, minimumN]);
@@ -135,11 +138,13 @@ function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a href="#synthese" className="brand" aria-label="Retour à la synthèse"><BarChart3 size={22} aria-hidden="true" /><span>Affectations <strong>Écoles</strong></span></a>
+        <a href="#synthese" className="brand" aria-label="Retour à la synthèse"><BarChart3 size={22} aria-hidden="true" /><span>INP <strong>Atlas</strong></span></a>
         <nav className="main-nav" aria-label="Sommaire du rapport">
           <a href="#tendances">Tendances</a>
           <a href="#ecoles">Écoles & CPP</a>
           <a href="#classement">Classement</a>
+          <a href="#modeles">Modèles</a>
+          <a href="#simulateur">Simulateur</a>
           <a href="#qualite">Méthode</a>
         </nav>
         <button type="button" aria-label="Exporter la vue agrégée en CSV" className="primary-button export-button" onClick={exportView} disabled={!eligibleSchools.length} title="Exporter les agrégats écoles de la vue courante"><Download size={16} aria-hidden="true" /><span>Exporter la vue</span></button>
@@ -295,6 +300,14 @@ function App() {
           )}
         </section>
 
+        <section className="report-section" id="modeles">
+          <div className="section-heading"><div><h2>Comparer les formes de la relation</h2></div><p>Validation croisée déterministe en cinq blocs sur les paires de cette vue. Les scores mesurent l’erreur de rang, pas une probabilité d’admission.</p></div>
+          {modelComparison.length ? <div className="two-column">
+            <div className="panel"><div className="panel-header"><div><h3>Erreur hors pli · rangs</h3><p>Les observations servent tour à tour de test; modèle ajusté sur les autres plis.</p></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Modèle</th><th>MAE (places)</th><th>RMSE (places)</th><th>Plis</th></tr></thead><tbody>{modelComparison.map((row,index)=><tr key={row.name}><th>{row.name}{index===0?' · MAE min':''}</th><td>{formatNumber(row.mae,1)}</td><td>{formatNumber(row.rmse,1)}</td><td>{row.folds}</td></tr>)}</tbody></table></div><p className="panel-footnote">La sélection par MAE seule ne suffit pas : contrôler aussi stabilité, monotonicité attendue, couverture du support et résidus. Modèles exploratoires, validation non imbriquée.</p></div>
+            <div className="panel"><div className="panel-header"><div><h3>Repères locaux : +0,10 point</h3><p>Écart entre médianes de rangs dans les voisinages observés de ±0,25 point.</p></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Moyenne de départ</th><th>Places estimées gagnées</th><th>paires locales</th></tr></thead><tbody>{marginalValues.filter(row=>row.places!==null).map(row=><tr key={row.score}><th>{formatNumber(row.score,1)} → {formatNumber(row.score+.1,1)}</th><td>{formatNumber(row.places,0)}</td><td>{row.count}</td></tr>)}</tbody></table></div><p className="panel-footnote">Valeurs locales descriptives et sensibles à l’échantillon. Pas d’extrapolation; voisinages pouvant se recouvrir.</p></div>
+          </div> : <div className="panel empty-action"><h3>Comparaison indisponible dans cette vue</h3><p>Au moins douze paires moyenne–rang sont nécessaires pour une validation croisée exploratoire.</p></div>}
+        </section>
+
         <section className="report-section" id="simulateur">
           <div className="section-heading"><div><h2>Où est-ce que je me situe ?</h2></div><p>Repère descriptif construit uniquement à partir des paires moyenne–rang observées dans la promotion choisie.</p></div>
           <div className="panel simulator-panel">
@@ -332,7 +345,7 @@ function App() {
         <QualitySection />
       </main>
 
-      <footer><span>Source unique : « Affectations Écoles.xlsx ». Analyse descriptive, sans données externes ni inférence causale.</span><span>Calculs locaux · export agrégé et anonymisé.</span></footer>
+      <footer><span>Source de données : affectations normalisées intégrées au projet. Analyse descriptive, sans inférence causale. <a href="/sources.md" target="_blank" rel="noreferrer">Registre des sources documentaires</a></span><span>Calculs locaux · export agrégé et anonymisé.</span></footer>
     </div>
   );
 }
