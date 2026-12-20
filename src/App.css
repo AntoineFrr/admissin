@@ -669,3 +669,15 @@ footer {
   .range-row { grid-template-columns: 92px minmax(0, 1fr) 39px; gap: 6px; }
   .range-legend { gap: 6px 10px; }
 }
+
+/* Historical rank simulator */
+.simulator-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.simulator-panel h3 { margin: .35rem 0; }
+.simulator-panel p { max-width: 70ch; color: var(--muted, #64748b); }
+.simulator-range { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .8rem 1.5rem; max-width: 680px; }
+.simulator-range input { grid-column: 1 / -1; width: 100%; accent-color: #4f46e5; }
+.simulator-result { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; max-width: 680px; }
+.simulator-result > div { display: grid; gap: .35rem; padding: 1rem; border: 1px solid #e2e8f0; border-radius: 12px; }
+.simulator-result span, .simulator-result small { color: #64748b; }
+.simulator-result strong { color: #172554; font-size: 1.8rem; }
+@media (max-width: 600px) { .simulator-result { grid-template-columns: 1fr; } }

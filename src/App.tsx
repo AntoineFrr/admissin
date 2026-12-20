@@ -45,6 +45,7 @@ function App() {
   const [includeApproximate, setIncludeApproximate] = useState(false);
   const [minimumN, setMinimumN] = useState(3);
   const [rangeSort, setRangeSort] = useState<RangeSort>('mean');
+  const [simulatorScore, setSimulatorScore] = useState(12);
   const reducedMotion = useReducedMotion();
 
   const schools = useMemo(() => [...new Set(records.map((record) => record.school))].sort((a, b) => a.localeCompare(b, 'fr')), []);
@@ -292,6 +293,40 @@ function App() {
               )}
             </>
           )}
+        </section>
+
+        <section className="report-section" id="simulateur">
+          <div className="section-heading"><div><h2>Où est-ce que je me situe ?</h2></div><p>Repère descriptif construit uniquement à partir des paires moyenne–rang observées dans la promotion choisie.</p></div>
+          <div className="panel simulator-panel">
+            {(() => {
+              const pairs = selectedRecords.flatMap((record) => {
+                const score = getScore(record, includeApproximate);
+                return score !== null && record.rank !== null ? [{ score, rank: record.rank }] : [];
+              }).sort((a, b) => a.score - b.score);
+              const bounds = pairs.length ? [pairs[0].score, pairs[pairs.length - 1].score] : [0, 20];
+              const value = Math.max(bounds[0], Math.min(bounds[1], simulatorScore));
+              const estimate = (score: number) => {
+                if (!pairs.length) return null;
+                let closest = pairs[0];
+                for (const pair of pairs) if (Math.abs(pair.score - score) < Math.abs(closest.score - score)) closest = pair;
+                const local = pairs.filter((pair) => Math.abs(pair.score - score) <= 0.25);
+                const sample = local.length ? local : [closest];
+                const ranks = sample.map((item) => item.rank).sort((a, b) => a - b);
+                const quantile = (p: number) => ranks[Math.min(ranks.length - 1, Math.floor((ranks.length - 1) * p))];
+                return { median: quantile(0.5), low: quantile(0.1), high: quantile(0.9), n: ranks.length };
+              };
+              const current = estimate(value);
+              const next = estimate(Math.min(bounds[1], value + 0.1));
+              return <>
+                <div><span className="section-kicker">Simulateur historique · {promotion}</span><h3>Tester une moyenne, sans la transformer en promesse</h3><p>Estimations par moyenne des rangs observés à ±0,25 point. Elles ne contrôlent pas les autres facteurs et ne prédisent pas une admission.</p></div>
+                {pairs.length < 3 ? <p>Il faut sélectionner une promotion avec au moins trois paires moyenne–rang valides.</p> : <>
+                  <label className="simulator-range">Moyenne hypothétique <strong>{value.toFixed(2)} / 20</strong><input type="range" min={bounds[0]} max={bounds[1]} step="0.01" value={value} onChange={(event) => setSimulatorScore(Number(event.target.value))} /></label>
+                  <div className="simulator-result"><div><span>Rang historique local estimé</span><strong>{current?.median ?? '—'}</strong><small>Repère local : {current ? `${current.low}–${current.high} places (P10–P90)` : '—'} · n = {current?.n ?? 0}</small></div><div><span>À +0,10 point</span><strong>{next?.median ?? '—'}</strong><small>{current && next ? `${Math.abs(current.median - next.median)} places d’écart au repère local` : 'Données insuffisantes'} · plage {next ? `${next.low}–${next.high}` : '—'}</small></div></div>
+                  <small className="panel-footnote">Périmètre observé : {bounds[0].toFixed(2)}–{bounds[1].toFixed(2)} / 20. Un rang plus petit est meilleur. Pas d’extrapolation hors de cette plage.</small>
+                </>}
+              </>;
+            })()}
+          </div>
         </section>
 
         <QualitySection />

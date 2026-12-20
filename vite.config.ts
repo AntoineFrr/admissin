@@ -9,6 +9,8 @@ export default defineConfig({
   plugins: [inspectAttr(), react()],
   server: {
     port: 3000,
+    host: '0.0.0.0',
+    allowedHosts: true,
   },
   resolve: {
     alias: {
