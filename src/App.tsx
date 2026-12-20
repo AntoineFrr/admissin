@@ -14,6 +14,7 @@ import {
   schoolStatistics,
 } from './lib/stats';
 import { formatInteger, formatNumber, formatPercent, formatSigned } from './lib/format';
+import { compareModels, marginalTable } from './lib/modelComparison';
 import './App.css';
 
 type Promotion = number | 'all';
@@ -45,6 +46,7 @@ function App() {
   const [includeApproximate, setIncludeApproximate] = useState(false);
   const [minimumN, setMinimumN] = useState(3);
   const [rangeSort, setRangeSort] = useState<RangeSort>('mean');
+  const [simulatorScore, setSimulatorScore] = useState(12);
   const reducedMotion = useReducedMotion();
 
   const schools = useMemo(() => [...new Set(records.map((record) => record.school))].sort((a, b) => a.localeCompare(b, 'fr')), []);
@@ -76,6 +78,8 @@ function App() {
   const rankSectionAvailable = Boolean(selectedQuality?.hasRank);
   const model = useMemo(() => rankSectionAvailable ? regression(selectedRecords, includeApproximate) : regression([], includeApproximate), [rankSectionAvailable, selectedRecords, includeApproximate]);
   const residuals = useMemo(() => rankSectionAvailable ? residualItems(selectedRecords, includeApproximate) : [], [rankSectionAvailable, selectedRecords, includeApproximate]);
+  const modelComparison = useMemo(() => rankSectionAvailable ? compareModels(selectedRecords, includeApproximate) : [], [rankSectionAvailable, selectedRecords, includeApproximate]);
+  const marginalValues = useMemo(() => rankSectionAvailable ? marginalTable(selectedRecords, includeApproximate) : [], [rankSectionAvailable, selectedRecords, includeApproximate]);
   const schoolRanking = useMemo(() => rankSectionAvailable && school === 'all'
     ? compareSchoolRankings(selectedRecords, includeApproximate, minimumN)
     : [], [rankSectionAvailable, school, selectedRecords, includeApproximate, minimumN]);
@@ -134,11 +138,13 @@ function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a href="#synthese" className="brand" aria-label="Retour à la synthèse"><BarChart3 size={22} aria-hidden="true" /><span>Affectations <strong>Écoles</strong></span></a>
+        <a href="#synthese" className="brand" aria-label="Retour à la synthèse"><BarChart3 size={22} aria-hidden="true" /><span>INP <strong>Atlas</strong></span></a>
         <nav className="main-nav" aria-label="Sommaire du rapport">
           <a href="#tendances">Tendances</a>
           <a href="#ecoles">Écoles & CPP</a>
           <a href="#classement">Classement</a>
+          <a href="#modeles">Modèles</a>
+          <a href="#simulateur">Simulateur</a>
           <a href="#qualite">Méthode</a>
         </nav>
         <button type="button" aria-label="Exporter la vue agrégée en CSV" className="primary-button export-button" onClick={exportView} disabled={!eligibleSchools.length} title="Exporter les agrégats écoles de la vue courante"><Download size={16} aria-hidden="true" /><span>Exporter la vue</span></button>
@@ -294,10 +300,52 @@ function App() {
           )}
         </section>
 
+        <section className="report-section" id="modeles">
+          <div className="section-heading"><div><h2>Comparer les formes de la relation</h2></div><p>Validation croisée déterministe en cinq blocs sur les paires de cette vue. Les scores mesurent l’erreur de rang, pas une probabilité d’admission.</p></div>
+          {modelComparison.length ? <div className="two-column">
+            <div className="panel"><div className="panel-header"><div><h3>Erreur hors pli · rangs</h3><p>Les observations servent tour à tour de test; modèle ajusté sur les autres plis.</p></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Modèle</th><th>MAE (places)</th><th>RMSE (places)</th><th>Plis</th></tr></thead><tbody>{modelComparison.map((row,index)=><tr key={row.name}><th>{row.name}{index===0?' · MAE min':''}</th><td>{formatNumber(row.mae,1)}</td><td>{formatNumber(row.rmse,1)}</td><td>{row.folds}</td></tr>)}</tbody></table></div><p className="panel-footnote">La sélection par MAE seule ne suffit pas : contrôler aussi stabilité, monotonicité attendue, couverture du support et résidus. Modèles exploratoires, validation non imbriquée.</p></div>
+            <div className="panel"><div className="panel-header"><div><h3>Repères locaux : +0,10 point</h3><p>Écart entre médianes de rangs dans les voisinages observés de ±0,25 point.</p></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Moyenne de départ</th><th>Places estimées gagnées</th><th>paires locales</th></tr></thead><tbody>{marginalValues.filter(row=>row.places!==null).map(row=><tr key={row.score}><th>{formatNumber(row.score,1)} → {formatNumber(row.score+.1,1)}</th><td>{formatNumber(row.places,0)}</td><td>{row.count}</td></tr>)}</tbody></table></div><p className="panel-footnote">Valeurs locales descriptives et sensibles à l’échantillon. Pas d’extrapolation; voisinages pouvant se recouvrir.</p></div>
+          </div> : <div className="panel empty-action"><h3>Comparaison indisponible dans cette vue</h3><p>Au moins douze paires moyenne–rang sont nécessaires pour une validation croisée exploratoire.</p></div>}
+        </section>
+
+        <section className="report-section" id="simulateur">
+          <div className="section-heading"><div><h2>Où est-ce que je me situe ?</h2></div><p>Repère descriptif construit uniquement à partir des paires moyenne–rang observées dans la promotion choisie.</p></div>
+          <div className="panel simulator-panel">
+            {(() => {
+              const pairs = selectedRecords.flatMap((record) => {
+                const score = getScore(record, includeApproximate);
+                return score !== null && record.rank !== null ? [{ score, rank: record.rank }] : [];
+              }).sort((a, b) => a.score - b.score);
+              const bounds = pairs.length ? [pairs[0].score, pairs[pairs.length - 1].score] : [0, 20];
+              const value = Math.max(bounds[0], Math.min(bounds[1], simulatorScore));
+              const estimate = (score: number) => {
+                if (!pairs.length) return null;
+                let closest = pairs[0];
+                for (const pair of pairs) if (Math.abs(pair.score - score) < Math.abs(closest.score - score)) closest = pair;
+                const local = pairs.filter((pair) => Math.abs(pair.score - score) <= 0.25);
+                const sample = local.length ? local : [closest];
+                const ranks = sample.map((item) => item.rank).sort((a, b) => a - b);
+                const quantile = (p: number) => ranks[Math.min(ranks.length - 1, Math.floor((ranks.length - 1) * p))];
+                return { median: quantile(0.5), low: quantile(0.1), high: quantile(0.9), n: ranks.length };
+              };
+              const current = estimate(value);
+              const next = estimate(Math.min(bounds[1], value + 0.1));
+              return <>
+                <div><span className="section-kicker">Simulateur historique · {promotion}</span><h3>Tester une moyenne, sans la transformer en promesse</h3><p>Estimations par moyenne des rangs observés à ±0,25 point. Elles ne contrôlent pas les autres facteurs et ne prédisent pas une admission.</p></div>
+                {pairs.length < 3 ? <p>Il faut sélectionner une promotion avec au moins trois paires moyenne–rang valides.</p> : <>
+                  <label className="simulator-range">Moyenne hypothétique <strong>{value.toFixed(2)} / 20</strong><input type="range" min={bounds[0]} max={bounds[1]} step="0.01" value={value} onChange={(event) => setSimulatorScore(Number(event.target.value))} /></label>
+                  <div className="simulator-result"><div><span>Rang historique local estimé</span><strong>{current?.median ?? '—'}</strong><small>Repère local : {current ? `${current.low}–${current.high} places (P10–P90)` : '—'} · n = {current?.n ?? 0}</small></div><div><span>À +0,10 point</span><strong>{next?.median ?? '—'}</strong><small>{current && next ? `${Math.abs(current.median - next.median)} places d’écart au repère local` : 'Données insuffisantes'} · plage {next ? `${next.low}–${next.high}` : '—'}</small></div></div>
+                  <small className="panel-footnote">Périmètre observé : {bounds[0].toFixed(2)}–{bounds[1].toFixed(2)} / 20. Un rang plus petit est meilleur. Pas d’extrapolation hors de cette plage.</small>
+                </>}
+              </>;
+            })()}
+          </div>
+        </section>
+
         <QualitySection />
       </main>
 
-      <footer><span>Source unique : « Affectations Écoles.xlsx ». Analyse descriptive, sans données externes ni inférence causale.</span><span>Calculs locaux · export agrégé et anonymisé.</span></footer>
+      <footer><span>Source de données : affectations normalisées intégrées au projet. Analyse descriptive, sans inférence causale. <a href="/sources.md" target="_blank" rel="noreferrer">Registre des sources documentaires</a></span><span>Calculs locaux · export agrégé et anonymisé.</span></footer>
     </div>
   );
 }
